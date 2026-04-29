@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BSPB – Credit Control & Account Block Logic</title>
+<style>
+  :root {
+    --scale: 1;
+    --base: 14px;
+    /* colours */
+    --col-navy:    #1f2d40;
+    --col-teal:    #2ec4b6;
+    --col-orange:  #e67e22;
+    --col-orange-d:#a04000;
+    --col-red:     #c0392b;
+    --col-red-d:   #922b21;
+    --col-blue:    #2980b9;
+    --col-blue-d:  #1a5276;
+    --col-green:   #27ae60;
+    --col-bg:      #f0f3f7;
+    --col-white:   #ffffff;
+    --col-border:  #dde3ea;
+    --col-text:    #1f2d40;
+    --col-muted:   #4a5f72;
+    --col-subtle:  #8fa8bc;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { font-size: var(--base); }
+
+  body {
+    font-family: Arial, sans-serif;
+    background: var(--col-bg);
+    color: var(--col-text);
+    min-height: 100vh;
+    padding: clamp(12px, 2vw, 32px);
+  }
+
+  /* ── Zoom toolbar ── */
+  .zoom-bar {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--col-white);
+    border: 1px solid var(--col-border);
+    border-radius: 30px;
+    padding: 7px 14px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+    z-index: 1000;
+    font-size: 12px;
+    color: var(--col-muted);
+    font-family: Arial, sans-serif;
+  }
+  .zoom-bar button {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    border: 1px solid var(--col-border);
+    background: var(--col-bg);
+    cursor: pointer;
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--col-navy);
+    font-weight: 700;
+    transition: background 0.15s;
+    line-height: 1;
+    padding: 0;
+  }
+  .zoom-bar button:hover { background: #e2e8f0; }
+  #zoom-label { min-width: 38px; text-align: center; font-weight: 600; color: var(--col-navy); }
+
+  /* ── Scalable wrapper ── */
+  .scale-wrap {
+    transform-origin: top center;
+    transition: transform 0.2s ease;
+  }
+
+  /* ── Header ── */
+  .page-header {
+    text-align: center;
+    margin-bottom: clamp(16px, 2vw, 28px);
+  }
+  .page-header h1 {
+    font-size: clamp(18px, 2.4vw, 30px);
+    font-weight: 700;
+    color: var(--col-navy);
+    letter-spacing: 0.3px;
+  }
+  .page-header p {
+    font-size: clamp(11px, 1.1vw, 14px);
+    color: #5a7a92;
+    margin-top: 6px;
+  }
+
+  /* ── Legend ── */
+  .legend {
+    display: flex;
+    gap: clamp(12px, 1.5vw, 24px);
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: clamp(16px, 2vw, 26px);
+    background: var(--col-white);
+    border: 1px solid var(--col-border);
+    border-radius: 10px;
+    padding: clamp(8px, 1vw, 14px) clamp(14px, 2vw, 24px);
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: clamp(11px, 1vw, 13px);
+    color: #3d5268;
+    font-weight: 500;
+  }
+  .legend-dot {
+    width: clamp(10px, 1vw, 14px);
+    height: clamp(10px, 1vw, 14px);
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ── Wrapper ── */
+  .mind-map {
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  /* ── Hub ── */
+  .hub-row {
+    display: flex;
+    justify-content: center;
+    margin-bottom: clamp(12px, 1.5vw, 20px);
+  }
+  .hub {
+    background: var(--col-navy);
+    border: 2px solid #2e8b84;
+    border-radius: 14px;
+    padding: clamp(14px, 1.5vw, 22px) clamp(28px, 4vw, 56px);
+    text-align: center;
+  }
+  .hub-title {
+    font-size: clamp(14px, 1.5vw, 20px);
+    font-weight: 700;
+    color: var(--col-teal);
+    letter-spacing: 0.5px;
+  }
+  .hub-sub {
+    font-size: clamp(10px, 0.9vw, 13px);
+    color: #a0b4c3;
+    margin-top: 5px;
+  }
+
+  /* ── Priority badge ── */
+  .priority-badge {
+    display: inline-block;
+    font-size: clamp(8px, 0.75vw, 11px);
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 10px;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    background: rgba(0,0,0,0.25);
+    color: rgba(255,255,255,0.85);
+  }
+
+  /* ── Branch grid ── */
+  .branches {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(12px, 1.8vw, 24px);
+  }
+
+  /* ── Branch ── */
+  .branch {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(8px, 0.9vw, 13px);
+  }
+
+  .branch-header {
+    border-radius: 12px;
+    padding: clamp(12px, 1.3vw, 18px) clamp(12px, 1.3vw, 20px);
+    text-align: center;
+  }
+  .branch-header::before {
+    content: '';
+    display: block;
+    width: 2px;
+    height: clamp(12px, 1.5vw, 20px);
+    background: currentColor;
+    margin: 0 auto clamp(6px, 0.8vw, 12px);
+    opacity: 0.35;
+  }
+  .branch-title {
+    font-size: clamp(13px, 1.2vw, 17px);
+    font-weight: 700;
+  }
+  .branch-subtitle {
+    font-size: clamp(10px, 0.85vw, 12px);
+    opacity: 0.85;
+    margin-top: 3px;
+  }
+
+  .b1 .branch-header { background: linear-gradient(135deg, var(--col-orange-d), var(--col-orange)); color: #fff; }
+  .b2 .branch-header { background: linear-gradient(135deg, var(--col-red-d), var(--col-red)); color: #fff; }
+  .b3 .branch-header { background: linear-gradient(135deg, var(--col-blue-d), var(--col-blue)); color: #fff; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--col-white);
+    border-radius: 10px;
+    padding: clamp(10px, 1.1vw, 16px) clamp(12px, 1.2vw, 18px);
+    border-left: 4px solid transparent;
+    font-size: clamp(11px, 1vw, 13px);
+    line-height: 1.6;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+  }
+  .card-title {
+    font-size: clamp(10px, 0.85vw, 12px);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+  }
+  .card-body { color: var(--col-muted); }
+
+  .b1 .card { border-left-color: var(--col-orange); }
+  .b2 .card { border-left-color: var(--col-red); }
+  .b3 .card { border-left-color: var(--col-blue); }
+
+  .b1 .card-title { color: #c05000; }
+  .b2 .card-title { color: #a93226; }
+  .b3 .card-title { color: #1a6ea8; }
+
+  /* ── Chips ── */
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+  }
+  .chip {
+    font-size: clamp(9px, 0.8vw, 11px);
+    font-weight: 700;
+    padding: clamp(3px, 0.3vw, 5px) clamp(7px, 0.8vw, 11px);
+    border-radius: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .chip-blocked { background: var(--col-red);    color: #fff; }
+  .chip-warning { background: var(--col-blue);   color: #fff; }
+  .chip-allowed { background: var(--col-green);  color: #fff; }
+  .chip-partial { background: #f39c12;           color: #fff; }
+
+  /* ── Sub-options ── */
+  .sub-option {
+    background: #f0f6ff;
+    border-radius: 10px;
+    padding: clamp(10px, 1vw, 14px) clamp(12px, 1.2vw, 18px);
+    border: 1px solid #c3d8ef;
+    font-size: clamp(11px, 1vw, 13px);
+    line-height: 1.6;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  }
+  .sub-option-title {
+    font-size: clamp(10px, 0.85vw, 12px);
+    font-weight: 700;
+    color: #1a5e96;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .sub-option .card-body { color: #3d5a72; }
+
+  .card-release-b1 { background: #fff8f0; border-left-color: var(--col-orange) !important; }
+  .card-release-b1 .card-title { color: #c05000; }
+  .card-release-b2 { background: #fff8f8; border-left-color: var(--col-red) !important; }
+  .card-release-b2 .card-title { color: #a93226; }
+
+  /* ── Decision flow ── */
+  .flow-section {
+    margin-top: clamp(24px, 3vw, 40px);
+    background: var(--col-white);
+    border-radius: 14px;
+    padding: clamp(18px, 2.5vw, 30px);
+    border: 1px solid var(--col-border);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+  .flow-title {
+    font-size: clamp(12px, 1.1vw, 15px);
+    font-weight: 700;
+    color: var(--col-navy);
+    text-align: center;
+    margin-bottom: clamp(16px, 2vw, 24px);
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+  }
+  .flow-steps {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: clamp(6px, 1vw, 14px);
+    align-items: start;
+  }
+  .flow-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    position: relative;
+  }
+  /* arrow between steps */
+  .flow-step:not(:last-child)::after {
+    content: '→';
+    position: absolute;
+    right: clamp(-14px, -1vw, -8px);
+    top: 16px;
+    font-size: clamp(14px, 1.5vw, 22px);
+    color: #b0bec5;
+    z-index: 2;
+  }
+  .flow-step-num {
+    width: clamp(28px, 2.6vw, 38px);
+    height: clamp(28px, 2.6vw, 38px);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(12px, 1.1vw, 15px);
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: clamp(7px, 0.8vw, 12px);
+    flex-shrink: 0;
+  }
+  .flow-step-box {
+    border-radius: 10px;
+    padding: clamp(9px, 1vw, 14px) clamp(10px, 1.1vw, 16px);
+    width: 100%;
+    font-size: clamp(10px, 0.9vw, 12px);
+    line-height: 1.5;
+    border: 1px solid var(--col-border);
+  }
+  .flow-step-q {
+    font-weight: 700;
+    color: var(--col-navy);
+    margin-bottom: 8px;
+    font-size: clamp(10px, 0.9vw, 12px);
+  }
+  .flow-yes {
+    background: #fef2f2;
+    border: 1px solid #f5c6c6;
+    border-radius: 7px;
+    padding: 5px 8px;
+    color: #922b21;
+    font-size: clamp(10px, 0.85vw, 12px);
+    margin-bottom: 5px;
+    text-align: left;
+  }
+  .flow-no {
+    background: #f0faf4;
+    border: 1px solid #a8d9b8;
+    border-radius: 7px;
+    padding: 5px 8px;
+    color: #1e7a45;
+    font-size: clamp(10px, 0.85vw, 12px);
+    text-align: left;
+  }
+  .flow-label {
+    font-size: clamp(8px, 0.7vw, 10px);
+    font-weight: 700;
+    text-transform: uppercase;
+    opacity: 0.65;
+    margin-bottom: 2px;
+  }
+
+  .s1 .flow-step-num { background: var(--col-orange); }
+  .s2 .flow-step-num { background: var(--col-red); }
+  .s3 .flow-step-num, .s4 .flow-step-num { background: var(--col-blue); }
+  .s5 .flow-step-num { background: var(--col-green); }
+
+  .s1 .flow-step-box { background: #fffbf5; border-color: #f5cba7; }
+  .s2 .flow-step-box { background: #fff8f8; border-color: #f5c6c6; }
+  .s3 .flow-step-box,
+  .s4 .flow-step-box { background: #f5f9ff; border-color: #c3d8ef; }
+  .s5 .flow-step-box { background: #f5fdf8; border-color: #a8d9b8; }
+
+  /* ── Summary cards ── */
+  .rules-banner {
+    margin-top: clamp(18px, 2.5vw, 30px);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(10px, 1.5vw, 16px);
+  }
+  .rule-card {
+    background: var(--col-white);
+    border-radius: 10px;
+    padding: clamp(12px, 1.3vw, 18px);
+    border-top: 4px solid;
+    box-shadow: 0 1px 5px rgba(0,0,0,0.07);
+  }
+  .rule-card.rc-orange { border-top-color: var(--col-orange); }
+  .rule-card.rc-red    { border-top-color: var(--col-red); }
+  .rule-card.rc-blue   { border-top-color: var(--col-blue); }
+  .rule-card-title {
+    font-size: clamp(11px, 1vw, 13px);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin-bottom: 10px;
+  }
+  .rc-orange .rule-card-title { color: #c05000; }
+  .rc-red    .rule-card-title { color: #a93226; }
+  .rc-blue   .rule-card-title { color: #1a6ea8; }
+  .rule-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: clamp(10px, 0.9vw, 12px);
+    color: var(--col-muted);
+    padding: 5px 0;
+    border-bottom: 1px solid #edf0f3;
+    gap: 8px;
+  }
+  .rule-row:last-child { border-bottom: none; }
+  .rule-val { font-weight: 600; color: var(--col-navy); text-align: right; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    margin-top: clamp(18px, 2vw, 28px);
+    font-size: clamp(10px, 0.9vw, 12px);
+    color: var(--col-subtle);
+  }
+
+  /* ── Responsive breakpoints ── */
+  @media (max-width: 1100px) {
+    .branches { grid-template-columns: 1fr 1fr; }
+    .b3 { grid-column: 1 / -1; }
+    .b3 .branch > .sub-option, .b3 .branch > .card {
+      max-width: 60%;
+    }
+    .flow-steps { grid-template-columns: repeat(3, 1fr); }
+    .flow-step:nth-child(3)::after { display: none; }
+  }
+
+  @media (max-width: 720px) {
+    .branches { grid-template-columns: 1fr; }
+    .b3 .branch > .sub-option, .b3 .branch > .card { max-width: 100%; }
+    .flow-steps { grid-template-columns: 1fr 1fr; }
+    .flow-step:nth-child(2)::after,
+    .flow-step:nth-child(4)::after { display: none; }
+    .rules-banner { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Zoom controls -->
+<div class="zoom-bar">
+  <button id="zoom-out" title="Zoom out">−</button>
+  <span id="zoom-label">100%</span>
+  <button id="zoom-in" title="Zoom in">+</button>
+  <button id="zoom-reset" title="Reset zoom" style="font-size:11px;width:auto;padding:0 10px;border-radius:12px;">Reset</button>
+</div>
+
+<div class="scale-wrap" id="scaleWrap">
+
+<div class="page-header">
+  <h1>BSPB – Odoo Credit Control &amp; Account Block Logic</h1>
+  <p>Configuration mapping for account hold, block, and credit limit rules · Reference: Odoo ERP Implementation</p>
+</div>
+
+<!-- Legend -->
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#c0392b"></div> Full Block</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f39c12"></div> Partial Block</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#2980b9"></div> Warning Only</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#27ae60"></div> No Restriction / Auto-Release</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#e67e22"></div> Manual Override</div>
+</div>
+
+<div class="mind-map">
+
+  <!-- Hub -->
+  <div class="hub-row">
+    <div class="hub">
+      <div class="hub-title">BSPB CREDIT CONTROL SYSTEM</div>
+      <div class="hub-sub">3 independent block mechanisms · Priority order: Block 1 Manual Hold → Block 2 Overdue → Block 3 Credit Limit</div>
+    </div>
+  </div>
+
+  <!-- Branches -->
+  <div class="branches">
+
+    <!-- BLOCK 1 – MANUAL HOLD -->
+    <div class="branch b1">
+      <div class="branch-header">
+        <div class="priority-badge">Priority 1 · Highest Override</div>
+        <div class="branch-title">BLOCK 1 – Manual Hold</div>
+        <div class="branch-subtitle">Staff-activated · overrides everything</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Trigger</div>
+        <div class="card-body">Manually activated by authorised BSPB staff on the customer record in Odoo.<br><br>
+        <strong>Not triggered by any financial condition.</strong></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Override Behaviour</div>
+        <div class="card-body">Overrides <strong>all other rules</strong> including automatic overdue block and credit limit rules.<br><br>
+        This is the highest-priority rule in the system.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Effect – Account Restrictions</div>
+        <div class="card-body">
+          <div class="chip-row">
+            <span class="chip chip-blocked">Sales Orders</span>
+            <span class="chip chip-blocked">Quotes</span>
+            <span class="chip chip-blocked">Invoices</span>
+            <span class="chip chip-blocked">Transfers</span>
+          </div>
+          <div style="margin-top:9px;">Complete account freeze — no activity permitted.</div>
+        </div>
+      </div>
+      <div class="card card-release-b1">
+        <div class="card-title">Release Condition</div>
+        <div class="card-body">
+          <strong>Manual deactivation ONLY.</strong><br><br>
+          Payment of invoices does <strong>NOT</strong> release this hold.<br><br>
+          Use case: Account earmarked for closure — customer pays balance but new orders must remain blocked until staff explicitly removes the hold.
+        </div>
+      </div>
+    </div>
+
+    <!-- BLOCK 2 – OVERDUE -->
+    <div class="branch b2">
+      <div class="branch-header">
+        <div class="priority-badge">Priority 2 · Automatic</div>
+        <div class="branch-title">BLOCK 2 – Overdue Block</div>
+        <div class="branch-subtitle">Auto-triggered by overdue invoices</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Trigger</div>
+        <div class="card-body">Invoices overdue by <strong>X days</strong> past payment terms.
+        <em>X is configurable per customer.</em><br><br>
+        <strong>Example:</strong> EOM terms → due Jan 31 → block fires Feb 5 if X = 5 days.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Data Source</div>
+        <div class="card-body">Posted invoices &amp; statement totals only.<br>Draft or open orders are <strong>not included</strong>.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Effect – Account Restrictions</div>
+        <div class="card-body">
+          <div class="chip-row">
+            <span class="chip chip-blocked">Sales Orders</span>
+            <span class="chip chip-blocked">Quotes</span>
+            <span class="chip chip-blocked">Invoices</span>
+            <span class="chip chip-blocked">Transfers</span>
+          </div>
+          <div style="margin-top:9px;">All account activity is blocked.</div>
+        </div>
+      </div>
+      <div class="card card-release-b2">
+        <div class="card-title">Release Condition</div>
+        <div class="card-body">
+          <strong>Automatic</strong> — released instantly when all invoices are paid and no overdue balance remains.<br><br>
+          Partial payment that leaves any invoice still overdue beyond X days = block stays active.
+        </div>
+      </div>
+    </div>
+
+    <!-- BLOCK 3 – CREDIT LIMIT -->
+    <div class="branch b3">
+      <div class="branch-header">
+        <div class="priority-badge">Priority 3 · 3 Sub-Options</div>
+        <div class="branch-title">BLOCK 3 – Credit Limit</div>
+        <div class="branch-subtitle">3 configurations depending on customer type</div>
+      </div>
+      <div class="sub-option">
+        <div class="sub-option-title">Option 3A – Standard Block (Default)</div>
+        <div class="card-body">
+          <strong>Trigger:</strong> Posted unpaid invoices &gt; credit limit.<br>
+          <strong>Data:</strong> Posted invoices only — open orders excluded.<br><br>
+          <div class="chip-row">
+            <span class="chip chip-blocked">Sales Orders</span>
+            <span class="chip chip-partial">Quotes (no confirm)</span>
+            <span class="chip chip-blocked">Invoices</span>
+          </div>
+          <div style="margin-top:7px;font-weight:600;color:#1e7a45;">Auto-releases when balance &lt; limit.</div>
+        </div>
+      </div>
+      <div class="sub-option">
+        <div class="sub-option-title">Option 3B – Warning: Invoices + Open Orders</div>
+        <div class="card-body">
+          <strong>Trigger:</strong> Unpaid invoices + open/confirmed orders (uninvoiced) &gt; credit limit.<br><br>
+          <div class="chip-row">
+            <span class="chip chip-warning">Sales Orders ⚠</span>
+            <span class="chip chip-warning">Quotes ⚠</span>
+            <span class="chip chip-warning">Invoices ⚠</span>
+          </div>
+          <div style="margin-top:7px;font-weight:600;color:#1a6ea8;">Popup warning only — no hard block. Staff can proceed.</div>
+        </div>
+      </div>
+      <div class="sub-option">
+        <div class="sub-option-title">Option 3C – Warning Only (Selected Customers)</div>
+        <div class="card-body">
+          <strong>Trigger:</strong> Any credit limit breach.<br>
+          <strong>Applicable to:</strong> Key accounts or managed-risk customers.<br><br>
+          <div class="chip-row">
+            <span class="chip chip-warning">All Activity ⚠</span>
+          </div>
+          <div style="margin-top:7px;font-weight:600;color:#1a6ea8;">Popup warning only — no block ever applied.</div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:4px;">
+        <div class="card-title">Release (All 3 Options)</div>
+        <div class="card-body" style="color:#1e7a45;">
+          <strong>Automatic</strong> — warning or block clears when balance / combined exposure drops below credit limit.
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end branches -->
+
+  <!-- Decision Flow -->
+  <div class="flow-section">
+    <div class="flow-title">Decision Flow — Rule Priority Order (Applied Top to Bottom)</div>
+    <div class="flow-steps">
+
+      <div class="flow-step s1">
+        <div class="flow-step-num">1</div>
+        <div class="flow-step-box">
+          <div class="flow-step-q">Block 1: Manual Hold active?</div>
+          <div class="flow-yes"><div class="flow-label">YES →</div>FULL BLOCK. Manual deactivation required. Payment does not lift this hold.</div>
+          <div class="flow-no"><div class="flow-label">NO →</div>Continue to Step 2</div>
+        </div>
+      </div>
+
+      <div class="flow-step s2">
+        <div class="flow-step-num">2</div>
+        <div class="flow-step-box">
+          <div class="flow-step-q">Block 2: Invoices overdue by more than X days?</div>
+          <div class="flow-yes"><div class="flow-label">YES →</div>FULL BLOCK. Auto-releases when all invoices paid.</div>
+          <div class="flow-no"><div class="flow-label">NO →</div>Continue to Step 3</div>
+        </div>
+      </div>
+
+      <div class="flow-step s3">
+        <div class="flow-step-num">3</div>
+        <div class="flow-step-box">
+          <div class="flow-step-q">Block 3: Customer set to Warning Only (3C)?</div>
+          <div class="flow-yes"><div class="flow-label">YES (if over limit) →</div>WARNING popup only. No block. Staff can proceed.</div>
+          <div class="flow-no"><div class="flow-label">NO →</div>Continue to Step 4</div>
+        </div>
+      </div>
+
+      <div class="flow-step s4">
+        <div class="flow-step-num">4</div>
+        <div class="flow-step-box">
+          <div class="flow-step-q">Block 3A: Unpaid invoices exceed credit limit?</div>
+          <div class="flow-yes"><div class="flow-label">YES →</div>Partial block: sales orders &amp; invoices blocked. Quotes allowed, not confirmable.</div>
+          <div class="flow-no"><div class="flow-label">NO →</div>Continue to Step 5</div>
+        </div>
+      </div>
+
+      <div class="flow-step s5">
+        <div class="flow-step-num">5</div>
+        <div class="flow-step-box">
+          <div class="flow-step-q">Block 3B: Invoices + open orders exceed limit?</div>
+          <div class="flow-yes"><div class="flow-label">YES →</div>WARNING popup on orders / quotes / invoices. No hard block.</div>
+          <div class="flow-no"><div class="flow-label">NO →</div>Account clear. All activity permitted.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Summary cards -->
+  <div class="rules-banner">
+
+    <div class="rule-card rc-orange">
+      <div class="rule-card-title">Block 1 – Manual Hold</div>
+      <div class="rule-row"><span>Trigger</span><span class="rule-val">Manual staff action</span></div>
+      <div class="rule-row"><span>Priority</span><span class="rule-val">Highest — overrides all</span></div>
+      <div class="rule-row"><span>Sales orders</span><span class="rule-val">BLOCKED</span></div>
+      <div class="rule-row"><span>Quotes</span><span class="rule-val">BLOCKED</span></div>
+      <div class="rule-row"><span>Invoices</span><span class="rule-val">BLOCKED</span></div>
+      <div class="rule-row"><span>Transfers</span><span class="rule-val">BLOCKED</span></div>
+      <div class="rule-row"><span>Release</span><span class="rule-val">Manual only — payment does NOT release</span></div>
+    </div>
+
+    <div class="rule-card rc-red">
+      <div class="rule-card-title">Block 2 – Overdue (Auto)</div>
+      <div class="rule-row"><span>Trigger basis</span><span class="rule-val">Posted invoices only</span></div>
+      <div class="rule-row"><span>Grace period</span><span class="rule-val">X days (configurable per customer)</span></div>
+      <div class="rule-row"><span>Sales orders</span><span class="rule-val">BLOCKED</span></div>
+      <div class="rule-row"><span>Quotes</span><span class="rule-val">BLOCKED</span></div>
+      <div class="rule-row"><span>Invoices</span><span class="rule-val">BLOCKED</span></div>
+      <div class="rule-row"><span>Transfers</span><span class="rule-val">BLOCKED</span></div>
+      <div class="rule-row"><span>Release</span><span class="rule-val">Auto on full payment</span></div>
+    </div>
+
+    <div class="rule-card rc-blue">
+      <div class="rule-card-title">Block 3 – Credit Limit (All Options)</div>
+      <div class="rule-row"><span>3A trigger</span><span class="rule-val">Unpaid invoices &gt; limit</span></div>
+      <div class="rule-row"><span>3A effect</span><span class="rule-val">Block orders &amp; invoices; quotes allowed</span></div>
+      <div class="rule-row"><span>3B trigger</span><span class="rule-val">Invoices + open orders &gt; limit</span></div>
+      <div class="rule-row"><span>3B effect</span><span class="rule-val">Warning popup only</span></div>
+      <div class="rule-row"><span>3C trigger</span><span class="rule-val">Any breach (selected customers)</span></div>
+      <div class="rule-row"><span>3C effect</span><span class="rule-val">Warning popup only — no block</span></div>
+      <div class="rule-row"><span>Release (all)</span><span class="rule-val">Auto when balance &lt; limit</span></div>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    BSPB – Bayside Plasterboard · Odoo Credit Control Mapping · Reference document for Odoo ERP implementation
+  </div>
+
+</div><!-- end mind-map -->
+</div><!-- end scale-wrap -->
+
+<script>
+  const wrap = document.getElementById('scaleWrap');
+  const label = document.getElementById('zoom-label');
+  let zoom = 1;
+
+  function applyZoom() {
+    wrap.style.transform = `scale(${zoom})`;
+    // Keep the document body tall enough so scrolling still works
+    wrap.style.transformOrigin = 'top center';
+    document.body.style.minHeight = (wrap.scrollHeight * zoom) + 'px';
+    label.textContent = Math.round(zoom * 100) + '%';
+  }
+
+  document.getElementById('zoom-in').addEventListener('click', () => {
+    zoom = Math.min(zoom + 0.1, 2.5);
+    applyZoom();
+  });
+  document.getElementById('zoom-out').addEventListener('click', () => {
+    zoom = Math.max(zoom - 0.1, 0.4);
+    applyZoom();
+  });
+  document.getElementById('zoom-reset').addEventListener('click', () => {
+    zoom = 1;
+    applyZoom();
+  });
+
+  // Ctrl/Cmd + scroll to zoom
+  document.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      zoom = e.deltaY < 0
+        ? Math.min(zoom + 0.05, 2.5)
+        : Math.max(zoom - 0.05, 0.4);
+      applyZoom();
+    }
+  }, { passive: false });
+
+  // Auto-fit on load: scale to fill 95% of the window width
+  window.addEventListener('load', () => {
+    const available = window.innerWidth * 0.95;
+    const natural   = wrap.scrollWidth;
+    if (natural > available) {
+      zoom = parseFloat((available / natural).toFixed(2));
+      applyZoom();
+    }
+  });
+</script>
+</body>
+</html>
